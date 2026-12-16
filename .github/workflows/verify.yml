@@ -1,0 +1,31 @@
+name: Verify Cloud Hopper
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+        with:
+          persist-credentials: false
+      - name: Run engine tests
+        run: node --test tests/engine.test.mjs
+      - name: Build and smoke-test the container
+        shell: bash
+        run: |
+          docker build --tag cloud-hopper:ci .
+          container=$(docker run --detach --publish 127.0.0.1:8080:80 cloud-hopper:ci)
+          trap 'docker rm --force "$container" >/dev/null' EXIT
+          test "$(curl --fail --silent --show-error --retry 5 --retry-connrefused http://127.0.0.1:8080/healthz)" = ok
+          for path in / /engine.mjs /game.mjs /style.css; do
+            curl --fail --silent --show-error "http://127.0.0.1:8080$path" --output /dev/null
+          done
