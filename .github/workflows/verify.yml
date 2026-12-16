@@ -24,8 +24,15 @@ jobs:
         run: |
           docker build --tag cloud-hopper:ci .
           container=$(docker run --detach --publish 127.0.0.1:8080:80 cloud-hopper:ci)
-          trap 'docker rm --force "$container" >/dev/null' EXIT
-          test "$(curl --fail --silent --show-error --retry 5 --retry-connrefused http://127.0.0.1:8080/healthz)" = ok
+          finish() {
+            local result=$?
+            if (( result != 0 )); then
+              docker logs "$container" || true
+            fi
+            docker rm --force "$container" >/dev/null || true
+          }
+          trap finish EXIT
+          test "$(curl --fail --silent --show-error --retry 5 --retry-all-errors --retry-max-time 20 http://127.0.0.1:8080/healthz)" = ok
           for path in / /engine.mjs /game.mjs /style.css; do
             curl --fail --silent --show-error "http://127.0.0.1:8080$path" --output /dev/null
           done
